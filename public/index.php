@@ -2,35 +2,32 @@
 
 declare(strict_types=1);
 
-$dsn = sprintf(
-    'mysql:host=%s;dbname=%s;charset=utf8mb4',
-    getenv('DB_HOST'),
-    getenv('DB_NAME')
-);
+use App\Controllers\HomeController;
+use App\Core\Database;
+use App\Core\NotFoundException;
+use App\Core\Router;
+use App\Core\View;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$view = new View(__DIR__ . '/../views');
 
 try {
-    $pdo = new PDO($dsn, getenv('DB_USER'), getenv('DB_PASSWORD'), [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+    $pdo = Database::connect();
 
-    $mysqlVersion = $pdo->query('SELECT VERSION()')->fetchColumn();
-} catch (PDOException $e) {
-    error_log($e->getMessage());
+    $home = new HomeController($view, $pdo);
+
+    $router = new Router();
+    $router->get('/', $home->index(...));
+
+    $path = (string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+
+    echo $router->dispatch($_SERVER['REQUEST_METHOD'], $path);
+} catch (NotFoundException) {
+    http_response_code(404);
+    echo $view->render('errors/404', ['title' => 'Nije pronađeno']);
+} catch (Throwable $e) {
+    error_log((string) $e);
     http_response_code(500);
-    exit('Baza trenutno nije dostupna.');
+    echo $view->render('errors/500', ['title' => 'Greška']);
 }
-?>
-<!DOCTYPE html>
-<html lang="sr-Latn">
-<head>
-    <meta charset="utf-8">
-    <title>TenderBoard</title>
-</head>
-<body>
-    <h1>TenderBoard radi</h1>
-    <p>PHP: <?= htmlspecialchars(PHP_VERSION) ?></p>
-    <p>MySQL: <?= htmlspecialchars($mysqlVersion) ?></p>
-</body>
-</html>
